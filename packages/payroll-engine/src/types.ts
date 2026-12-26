@@ -135,6 +135,11 @@ export interface PayrollContext {
   };
   contract: {
     baseSalary: DecimalInput;
+    /**
+     * When set, the paid salary is this hourly rate × the hours of the period.
+     * `baseSalary` then stays the monthly equivalent used by absences and % of base.
+     */
+    hourlyBaseSalary?: DecimalInput | null;
     startDate: IsoDate;
     endDate?: IsoDate | null;
     /** Overrides the rules' monthly hours (part-time contracts). */

@@ -23,6 +23,7 @@ import {
   isGratificationRemovedPayslipLine,
   isTransportAllowancePayslipLine,
 } from "@/lib/labels";
+import { payrollContractPay } from "./contract-pay";
 import { checkPayslip, type ControlAlert } from "./controls";
 import {
   applyFormulasToLines,
@@ -239,8 +240,9 @@ export async function calculatePeriod(
     const label = `${employee.lastName} ${employee.firstName} (${employee.matricule})`;
 
     // Effective salary: latest amendment in force at the end of the period.
+    // An hourly rate on the contract is used until a monthly amendment replaces it.
     const amendment = contract.amendments[0];
-    const baseSalary = (amendment?.baseSalary ?? contract.baseSalary).toString();
+    const pay = payrollContractPay(contract, amendment);
 
     // Recurring elements first, then the month's variables override by item.
     const byItem = new Map<string, PayrollElement>();
@@ -282,10 +284,11 @@ export async function calculatePeriod(
         cmuBeneficiaries: employee.dependents.filter((d) => d.cmuCovered).length,
       },
       contract: {
-        baseSalary,
+        baseSalary: pay.baseSalary,
+        hourlyBaseSalary: pay.hourlyBaseSalary,
         startDate: toIsoDate(contract.startDate),
         endDate: contractEnd ? toIsoDate(contractEnd) : null,
-        monthlyHours: contract.monthlyHours?.toString() ?? null,
+        monthlyHours: pay.monthlyHours,
         workAccidentRate: accidentRate?.toString() ?? null,
       },
       items,
@@ -304,7 +307,10 @@ export async function calculatePeriod(
           base: line.base?.toString() ?? null,
           rate: line.rate?.toString() ?? null,
           amount: line.amount.toString(),
-          formula: null as string | null,
+          formula:
+            pay.hourlyBaseSalary && line.section === "EARNING" && isBaseSalaryPayslipLine(line)
+              ? "BASE * RATE"
+              : (null as string | null),
           note: line.note ?? null,
           sortOrder: line.sortOrder,
         })),
@@ -484,7 +490,7 @@ export async function calculateEmployeePayslip(
 ): Promise<{ payslipId: string }> {
   const orgId = session.organizationId;
   const { ensureAsciiPayrollItemCodes } = await import("@/lib/payroll/ascii-item-codes");
-  await ensureAsciiPayrollItemCodes(orgId);
+  await ensureAsciiPayrollItemCodes(orgId, { remapPayslips: false });
   const { removeHourlyBaseSalaryItem } = await import("@/lib/payroll/hourly-base");
   await removeHourlyBaseSalaryItem(orgId);
   const period = await db.payrollPeriod.findFirst({ where: { id: periodId, organizationId: orgId } });
@@ -513,10 +519,10 @@ export async function calculateEmployeePayslip(
     where: { organizationId: orgId, periodId, employeeId },
   });
 
-  const { alignItsAbatementAcrossOrganizations } = await import("@/lib/payroll/its-abatement");
+  const { applySharedItsAbatementToOrganization } = await import("@/lib/payroll/its-abatement");
   const { applySharedCmuAmountsToOrganization } = await import("@/lib/payroll/cmu");
   await applySharedCmuAmountsToOrganization(orgId);
-  await alignItsAbatementAcrossOrganizations();
+  await applySharedItsAbatementToOrganization(orgId);
 
   const [rules, organization, activeItemRows, contract, recurring, variables, previous] = await Promise.all([
     loadRules(orgId, end),
@@ -591,7 +597,7 @@ export async function calculateEmployeePayslip(
   const employee = contract.employee;
   const label = `${employee.lastName} ${employee.firstName} (${employee.matricule})`;
   const amendment = contract.amendments[0];
-  const baseSalary = (amendment?.baseSalary ?? contract.baseSalary).toString();
+  const pay = payrollContractPay(contract, amendment);
 
   const byItem = new Map<string, PayrollElement>();
   for (const r of recurring) {
@@ -634,10 +640,11 @@ export async function calculateEmployeePayslip(
       cmuBeneficiaries: employee.dependents.filter((d) => d.cmuCovered).length,
     },
     contract: {
-      baseSalary,
+      baseSalary: pay.baseSalary,
+      hourlyBaseSalary: pay.hourlyBaseSalary,
       startDate: toIsoDate(contract.startDate),
       endDate: contractEnd ? toIsoDate(contractEnd) : null,
-      monthlyHours: contract.monthlyHours?.toString() ?? null,
+      monthlyHours: pay.monthlyHours,
       workAccidentRate: accidentRate?.toString() ?? null,
     },
     items,
@@ -664,7 +671,10 @@ export async function calculateEmployeePayslip(
       base: line.base?.toString() ?? null,
       rate: line.rate?.toString() ?? null,
       amount: line.amount.toString(),
-      formula: null as string | null,
+      formula:
+        pay.hourlyBaseSalary && line.section === "EARNING" && isBaseSalaryPayslipLine(line)
+          ? "BASE * RATE"
+          : (null as string | null),
       note: line.note ?? null,
       sortOrder: line.sortOrder,
     })),

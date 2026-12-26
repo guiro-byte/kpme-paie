@@ -12,6 +12,7 @@ import { encryptField } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import { fromIsoDate } from "@/lib/format";
+import { resolveSavedContractPay } from "@/lib/payroll/contract-pay";
 import {
   ensureEmployeeNormalPayslipRecurringLines,
   removeRecurringLinesFromEmployeePayslips,
@@ -76,9 +77,35 @@ const contractSchema = z.object({
   trialEndDate: optionalIsoDate,
   positionId: z.string().optional(),
   categoryId: z.string().optional(),
-  baseSalary: positiveMoney,
+  baseSalary: positiveMoney.optional(),
+  hourlyBaseSalary: positiveMoney.optional(),
   weeklyHours: z.coerce.number().min(1).max(80).default(40),
 });
+
+function contractPayFromForm(raw: Record<string, string | undefined>) {
+  const weeklyHours = raw.weeklyHours ?? "40";
+  const pay = resolveSavedContractPay({
+    baseSalary: raw.baseSalary,
+    hourlyBaseSalary: raw.hourlyBaseSalary,
+    weeklyHours,
+  });
+  return {
+    ...contractSchema.parse({
+      type: raw.contractType ?? raw.type,
+      startDate: raw.contractStart ?? raw.startDate ?? raw.hireDate,
+      endDate: raw.contractEnd ?? raw.endDate,
+      trialEndDate: raw.trialEndDate,
+      positionId: raw.positionId,
+      categoryId: raw.categoryId,
+      baseSalary: pay.baseSalary,
+      hourlyBaseSalary: pay.hourlyBaseSalary ?? undefined,
+      weeklyHours,
+    }),
+    hourlyBaseSalary: pay.hourlyBaseSalary,
+    monthlyHours: pay.monthlyHours,
+    baseSalary: pay.baseSalary,
+  };
+}
 
 function handleUnique(error: unknown): never {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -178,17 +205,14 @@ export async function createEmployee(_prev: ActionState, formData: FormData): Pr
     const leaveTaken = optionalDays.parse(raw.leaveTaken) ?? 0;
 
     // Optional first contract, entered together with the employee.
-    let contract: z.infer<typeof contractSchema> | null = null;
-    if (raw.baseSalary) {
+    let contract: ReturnType<typeof contractPayFromForm> | null = null;
+    if (raw.baseSalary || raw.hourlyBaseSalary) {
       await requirePermission("employee:salary");
-      contract = contractSchema.parse({
-        type: raw.contractType,
-        startDate: raw.contractStart ?? raw.hireDate,
-        endDate: raw.contractEnd,
-        baseSalary: raw.baseSalary,
-        weeklyHours: raw.weeklyHours,
+      contract = contractPayFromForm({
+        ...raw,
         positionId: input.positionId,
         categoryId: raw.categoryId,
+        hireDate: input.hireDate,
       });
       await assertOwned(session.organizationId, { categoryId: contract.categoryId });
     }
@@ -211,7 +235,9 @@ export async function createEmployee(_prev: ActionState, formData: FormData): Pr
                       positionId: contract.positionId ?? null,
                       categoryId: contract.categoryId ?? null,
                       baseSalary: contract.baseSalary,
+                      hourlyBaseSalary: contract.hourlyBaseSalary,
                       weeklyHours: contract.weeklyHours,
+                      monthlyHours: contract.monthlyHours,
                     },
                   },
                 }
@@ -255,7 +281,13 @@ export async function createEmployee(_prev: ActionState, formData: FormData): Pr
             summary: `Création du salarié ${created.lastName} ${created.firstName} (${created.matricule}).`,
             after: {
               ...employeeData(input),
-              contract: contract ? { type: contract.type, baseSalary: contract.baseSalary } : null,
+              contract: contract
+                ? {
+                    type: contract.type,
+                    baseSalary: contract.baseSalary,
+                    hourlyBaseSalary: contract.hourlyBaseSalary,
+                  }
+                : null,
               leave: leaveAccrued != null ? { accrued: leaveAccrued, taken: leaveTaken } : null,
             },
           },
@@ -465,7 +497,8 @@ export async function addContract(
   const result = await runAction(async () => {
     const session = await requirePermission("employee:write");
     await requirePermission("employee:salary");
-    const input = contractSchema.parse(formObject(formData));
+    const raw = formObject(formData);
+    const input = contractPayFromForm(raw);
     await assertOwned(session.organizationId, input);
     const employee = await db.employee.findFirst({
       where: { id: employeeId, organizationId: session.organizationId },
@@ -490,7 +523,9 @@ export async function addContract(
           positionId: input.positionId ?? null,
           categoryId: input.categoryId ?? null,
           baseSalary: input.baseSalary,
+          hourlyBaseSalary: input.hourlyBaseSalary,
           weeklyHours: input.weeklyHours,
+          monthlyHours: input.monthlyHours,
         },
       });
       await audit(
@@ -526,7 +561,8 @@ export async function updateContract(
   const result = await runAction(async () => {
     const session = await requirePermission("employee:write");
     await requirePermission("employee:salary");
-    const input = contractSchema.parse(formObject(formData));
+    const raw = formObject(formData);
+    const input = contractPayFromForm(raw);
     await assertOwned(session.organizationId, input);
 
     const contract = await db.contract.findFirst({
@@ -549,6 +585,7 @@ export async function updateContract(
       positionId: contract.positionId,
       categoryId: contract.categoryId,
       baseSalary: contract.baseSalary,
+      hourlyBaseSalary: contract.hourlyBaseSalary,
       weeklyHours: contract.weeklyHours,
     };
 
@@ -566,7 +603,9 @@ export async function updateContract(
           positionId: nextPositionId,
           categoryId: nextCategoryId,
           baseSalary: input.baseSalary,
+          hourlyBaseSalary: input.hourlyBaseSalary,
           weeklyHours: input.weeklyHours,
+          monthlyHours: input.hourlyBaseSalary ? input.monthlyHours : contract.monthlyHours,
         },
       });
       await audit(

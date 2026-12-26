@@ -438,10 +438,14 @@ async function ensureSystemPayslipPayrollItems(organizationId: string): Promise<
   });
 }
 
-export async function ensureAsciiPayrollItemCodes(organizationId: string): Promise<void> {
+export async function ensureAsciiPayrollItemCodes(
+  organizationId: string,
+  options: { remapPayslips?: boolean } = {},
+): Promise<void> {
+  const remapPayslips = options.remapPayslips !== false;
   if (ensuredOrganizations.has(organizationId)) {
     await ensureStatutoryPayrollItems(organizationId);
-    await remapPayslipLegacyCodes(organizationId);
+    if (remapPayslips) await remapPayslipLegacyCodes(organizationId);
     return;
   }
 
@@ -457,13 +461,15 @@ export async function ensureAsciiPayrollItemCodes(organizationId: string): Promi
     byCode.delete(item.code.toUpperCase());
     byCode.set(next, { ...item, code: next });
     renames.set(item.code, next);
-    await syncPayrollItemToOpenPayslips({
-      organizationId,
-      fromCode: item.code,
-      toCode: next,
-      label: item.label,
-      includeClosed: true,
-    });
+    if (remapPayslips) {
+      await syncPayrollItemToOpenPayslips({
+        organizationId,
+        fromCode: item.code,
+        toCode: next,
+        label: item.label,
+        includeClosed: true,
+      });
+    }
   };
 
   for (const item of items) {
@@ -488,13 +494,15 @@ export async function ensureAsciiPayrollItemCodes(organizationId: string): Promi
       await mergePayrollItemInto(item.id, clash.id);
       byCode.delete(item.code.toUpperCase());
       renames.set(item.code, preferred);
-      await syncPayrollItemToOpenPayslips({
-        organizationId,
-        fromCode: item.code,
-        toCode: preferred,
-        label: clash.label,
-        includeClosed: true,
-      });
+      if (remapPayslips) {
+        await syncPayrollItemToOpenPayslips({
+          organizationId,
+          fromCode: item.code,
+          toCode: preferred,
+          label: clash.label,
+          includeClosed: true,
+        });
+      }
       continue;
     }
 
@@ -506,7 +514,7 @@ export async function ensureAsciiPayrollItemCodes(organizationId: string): Promi
     await renameItem(item, freeAsciiCode(byCode.values(), "9000"));
   }
 
-  await remapPayslipLegacyCodes(organizationId);
+  if (remapPayslips) await remapPayslipLegacyCodes(organizationId);
   await rewriteItemFormulas(organizationId, renames);
 
   const existing = new Set(

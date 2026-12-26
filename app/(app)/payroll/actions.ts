@@ -23,6 +23,7 @@ import {
   isGratificationRemovedPayslipLine,
   isHourlyBaseSalaryLine,
   isSeniorityPayslipLine,
+  PAYSLIP_TYPES,
   payslipLineShownOnBulletin,
 } from "@/lib/labels";
 import { GRATIFICATION_FORMULA, gratificationLineFormula } from "@/lib/payroll/gratification-nombre";
@@ -394,7 +395,7 @@ export async function createEmployeeBulletin(
     if (!belongs) throw new UserError("Ce salarié n'appartient pas à la société active.");
     const created = await calculateEmployeePayslip(session, periodId, employeeId, payslipType);
     payslipId = created.payslipId;
-    return { message: "Bulletin créé." };
+    return { message: `${PAYSLIP_TYPES[payslipType]} créé.` };
   });
   if (result?.ok && payslipId && role) {
     refresh(periodId);

@@ -1,4 +1,5 @@
 import { resolvePayslipSystemCodes } from "./line-codes";
+
 import { D, dec, max, min, roundFcfa, type Dec } from "./money";
 import {
   PayrollError,
@@ -101,10 +102,18 @@ export function calculate(context: PayrollContext, rules: PayrollRules): Payroll
   const prorataRatio = new D(presentDays).div(dim);
   const isPartial = presentDays < dim;
 
-  const baseSalary = dec(context.contract.baseSalary);
-  if (baseSalary.isNegative()) throw new PayrollError("INVALID_INPUT", "Salaire de base négatif.");
   const monthlyHours = dec(context.contract.monthlyHours, rules.workTime.monthlyHours);
-  const hourlyRate = baseSalary.div(monthlyHours);
+  const hourlyInput = context.contract.hourlyBaseSalary;
+  const useHourly =
+    hourlyInput !== null && hourlyInput !== undefined && hourlyInput !== "";
+  const hourlyRate = useHourly
+    ? dec(hourlyInput)
+    : monthlyHours.isZero()
+      ? new D(0)
+      : dec(context.contract.baseSalary).div(monthlyHours);
+  if (hourlyRate.isNegative()) throw new PayrollError("INVALID_INPUT", "Salaire de base horaire négatif.");
+  const baseSalary = useHourly ? round(hourlyRate.mul(monthlyHours)) : dec(context.contract.baseSalary);
+  if (baseSalary.isNegative()) throw new PayrollError("INVALID_INPUT", "Salaire de base négatif.");
 
   const itemsByCode = new Map<string, PayrollItemDef>(context.items.map((i) => [i.code, i]));
   const lineCodes = resolvePayslipSystemCodes(context.items);
@@ -113,16 +122,23 @@ export function calculate(context: PayrollContext, rules: PayrollRules): Payroll
   const earnings: EarningEntry[] = [];
   const deductionLines: PayslipLine[] = [];
 
-  const baseAmount = round(baseSalary.mul(prorataRatio));
+  const paidHours = monthlyHours.mul(prorataRatio);
+  const baseAmount = useHourly ? round(hourlyRate.mul(paidHours)) : round(baseSalary.mul(prorataRatio));
   earnings.push({
     line: {
       code: lineCodes.BASE_SALARY,
       label: "Salaire de base",
       section: "EARNING",
-      base: baseSalary,
-      rate: isPartial ? pct(prorataRatio).toDecimalPlaces(4) : null,
+      base: useHourly ? hourlyRate : baseSalary,
+      rate: useHourly ? paidHours.toDecimalPlaces(4) : isPartial ? pct(prorataRatio).toDecimalPlaces(4) : null,
       amount: baseAmount,
-      note: isPartial ? `Prorata ${presentDays}/${dim} jours` : undefined,
+      note: useHourly
+        ? `${paidHours.toDecimalPlaces(2).toString()} h × ${hourlyRate.toString()}${
+            isPartial ? ` (prorata ${presentDays}/${dim} jours)` : ""
+          }`
+        : isPartial
+          ? `Prorata ${presentDays}/${dim} jours`
+          : undefined,
       sortOrder: 1,
     },
     taxablePart: baseAmount,

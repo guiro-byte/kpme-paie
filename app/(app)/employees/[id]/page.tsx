@@ -260,7 +260,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                           <Td>{formatDate(c.endDate)}</Td>
                           <Td>{c.position?.title ?? "—"}</Td>
                           <Td>{c.category ? `${c.category.code}${c.category.step}` : "—"}</Td>
-                          <Td className="num font-medium">{formatFcfa(current?.baseSalary ?? c.baseSalary, true)}</Td>
+                          <Td className="num font-medium">
+                            {!current && c.hourlyBaseSalary
+                              ? `${formatFcfa(c.hourlyBaseSalary, true)} / h`
+                              : formatFcfa(current?.baseSalary ?? c.baseSalary, true)}
+                          </Td>
                           {canWrite ? (
                             <Td className="text-right">
                               <a
@@ -304,12 +308,29 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                                       ))}
                                     </Select>
                                   </Field>
-                                  <Field label="Salaire de base (FCFA)" name="baseSalary">
+                                  <Field
+                                    label="Salaire de base horaire (FCFA)"
+                                    name="hourlyBaseSalary"
+                                    id={`hourlyBaseSalary-${c.id}`}
+                                    hint="S'il est renseigné, le salaire est calculé avec ce taux."
+                                  >
+                                    <Input
+                                      id={`hourlyBaseSalary-${c.id}`}
+                                      name="hourlyBaseSalary"
+                                      inputMode="decimal"
+                                      defaultValue={c.hourlyBaseSalary ? Number(c.hourlyBaseSalary) : ""}
+                                    />
+                                  </Field>
+                                  <Field
+                                    label="Salaire de base mensuel (FCFA)"
+                                    name="baseSalary"
+                                    id={`baseSalary-${c.id}`}
+                                    hint="Utilisé lorsque le salaire horaire est vide."
+                                  >
                                     <Input
                                       id={`baseSalary-${c.id}`}
                                       name="baseSalary"
                                       inputMode="numeric"
-                                      required
                                       defaultValue={Number(c.baseSalary)}
                                     />
                                   </Field>
@@ -388,8 +409,21 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                       {Object.entries(CONTRACT_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                     </Select>
                   </Field>
-                  <Field label="Salaire de base (FCFA)" name="baseSalary" id="baseSalary">
-                    <Input id="baseSalary" name="baseSalary" inputMode="numeric" required />
+                  <Field
+                    label="Salaire de base horaire (FCFA)"
+                    name="hourlyBaseSalary"
+                    id="hourlyBaseSalary"
+                    hint="S'il est renseigné, le salaire est calculé avec ce taux."
+                  >
+                    <Input id="hourlyBaseSalary" name="hourlyBaseSalary" inputMode="decimal" />
+                  </Field>
+                  <Field
+                    label="Salaire de base mensuel (FCFA)"
+                    name="baseSalary"
+                    id="baseSalary"
+                    hint="Utilisé lorsque le salaire horaire est vide."
+                  >
+                    <Input id="baseSalary" name="baseSalary" inputMode="numeric" />
                   </Field>
                   <Field label="Début" name="startDate">
                     <Input id="startDate" name="startDate" type="date" required defaultValue={toIsoDate(employee.hireDate)} />

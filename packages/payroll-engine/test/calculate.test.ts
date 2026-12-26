@@ -249,6 +249,31 @@ describe("calculate – proration", () => {
     expect(amount(result, "1000")).toBe("150000"); // 15 / 31 days
   });
 
+  it("pays the hourly base rate times the monthly hours when that rate is set", () => {
+    const result = calculate(
+      context({
+        baseSalary: 1,
+        contract: {
+          baseSalary: 1,
+          hourlyBaseSalary: 2000,
+          monthlyHours: "173.33",
+          startDate: "2020-01-01",
+          endDate: null,
+        },
+      }),
+      rules,
+    );
+    expect(amount(result, "1000")).toBe("346660");
+    const line = result.lines.find((row) => row.code === "1000");
+    expect(line?.base?.toString()).toBe("2000");
+    expect(line?.rate?.toString()).toBe("173.33");
+  });
+
+  it("keeps the monthly base salary when no hourly rate is set", () => {
+    const result = calculate(context({ baseSalary: 300_000 }), rules);
+    expect(amount(result, "1000")).toBe("300000");
+  });
+
   it("fails when there is no contract in the period", () => {
     expect(() =>
       calculate(

@@ -269,7 +269,24 @@ export function NewEmployeeButton({
             <Fields hidden={tab !== "paie"}>
               {canSalary ? (
                 <>
-                  <Field label="Salaire de base mensuel (FCFA)" name="baseSalary">
+                  <Field
+                    label="Salaire de base horaire (FCFA)"
+                    name="hourlyBaseSalary"
+                    hint="S'il est renseigné, le salaire est calculé avec ce taux. S'il est vide, le salaire mensuel est utilisé."
+                  >
+                    <Input
+                      id="hourlyBaseSalary"
+                      name="hourlyBaseSalary"
+                      inputMode="decimal"
+                      placeholder="2000"
+                      className={fieldControl}
+                    />
+                  </Field>
+                  <Field
+                    label="Salaire de base mensuel (FCFA)"
+                    name="baseSalary"
+                    hint="Utilisé lorsque le salaire horaire n'est pas renseigné."
+                  >
                     <Input id="baseSalary" name="baseSalary" inputMode="numeric" placeholder="300000" className={fieldControl} />
                   </Field>
                   <Field label="Catégorie / échelon" name="categoryId">

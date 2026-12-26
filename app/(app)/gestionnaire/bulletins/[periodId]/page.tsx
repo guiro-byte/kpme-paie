@@ -138,7 +138,7 @@ async function loadGestionnairePeriodBulletinsPage(params: Promise<{ periodId: s
                   ? "Période clôturée : aucun nouveau bulletin."
                   : validated
                     ? "Période validée : vous pouvez encore créer un bulletin de congés, de gratification ou Employer (pas recalculer le normal)."
-                    : `Plusieurs bulletins possibles par salarié (normal, congés, gratification, Employer) · société « ${session.organizationName} ».`
+                    : `Choisissez le salarié et le type. Seul ce bulletin est créé · société « ${session.organizationName} ».`
               }
             />
             <CardBody>
@@ -187,8 +187,11 @@ async function loadGestionnairePeriodBulletinsPage(params: Promise<{ periodId: s
                       id="payslipType"
                       name="payslipType"
                       required
-                      defaultValue={validated ? "CONGES" : "NORMAL"}
+                      defaultValue=""
                     >
+                      <option value="" disabled>
+                        Choisir le type de bulletin…
+                      </option>
                       {CREATE_TYPES.map((t) => (
                         <option key={t} value={t} disabled={validated && t === "NORMAL"}>
                           {PAYSLIP_TYPES[t]}

@@ -1,6 +1,8 @@
 export { calculate, fullYearsBetween } from "./calculate";
 export {
   DEFAULT_MONTHLY_HOURS,
+  monthlyHoursFromWeekly,
+  monthlySalaryFromHourly,
   HOURLY_BASE_CODE,
   HOURLY_BASE_FORMULA,
   HOURLY_BASE_LABEL,

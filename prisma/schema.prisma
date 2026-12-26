@@ -437,6 +437,8 @@ model Contract {
   positionId       String?
   categoryId       String?
   baseSalary       Decimal      @db.Decimal(16, 2)
+  /// Hourly base rate (FCFA). When set, payroll uses this rate × hours instead of `baseSalary`.
+  hourlyBaseSalary Decimal?     @db.Decimal(16, 6)
   weeklyHours      Decimal      @default(40) @db.Decimal(5, 2)
   /// Overrides the legal monthly hours (part-time).
   monthlyHours     Decimal?     @db.Decimal(6, 2)

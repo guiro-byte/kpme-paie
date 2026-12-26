@@ -245,7 +245,18 @@ export function EmployeeForm({
             <Field label="Fin (CDD)" name="contractEnd">
               <Input id="contractEnd" name="contractEnd" type="date" />
             </Field>
-            <Field label="Salaire de base mensuel (FCFA)" name="baseSalary">
+            <Field
+              label="Salaire de base horaire (FCFA)"
+              name="hourlyBaseSalary"
+              hint="S'il est renseigné, le salaire est calculé avec ce taux. S'il est vide, le salaire mensuel est utilisé."
+            >
+              <Input id="hourlyBaseSalary" name="hourlyBaseSalary" inputMode="decimal" placeholder="2000" />
+            </Field>
+            <Field
+              label="Salaire de base mensuel (FCFA)"
+              name="baseSalary"
+              hint="Utilisé lorsque le salaire horaire n'est pas renseigné."
+            >
               <Input id="baseSalary" name="baseSalary" inputMode="numeric" placeholder="300000" />
             </Field>
             <Field label="Catégorie / échelon" name="categoryId">

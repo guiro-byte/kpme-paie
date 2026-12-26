@@ -78,6 +78,7 @@ function pct(fraction: Dec): string {
 
 function contractInput(calcInput: unknown): {
   baseSalary: string | null;
+  hourlyBaseSalary: string | null;
   monthlyHours: string | null;
   workAccidentRate: string | null;
 } {
@@ -85,6 +86,7 @@ function contractInput(calcInput: unknown): {
   const text = (value: unknown) => (value === null || value === undefined || value === "" ? null : String(value));
   return {
     baseSalary: text(contract?.baseSalary),
+    hourlyBaseSalary: text(contract?.hourlyBaseSalary),
     monthlyHours: text(contract?.monthlyHours),
     workAccidentRate: text(contract?.workAccidentRate),
   };
@@ -95,6 +97,7 @@ function computeElementLine(
   values: ElementValues,
   context: {
     baseSalary: Dec;
+    hourlyBaseSalary: Dec | null;
     baseAmount: Dec;
     monthlyHours: Dec;
     absenceDivisor: Dec;
@@ -116,7 +119,11 @@ function computeElementLine(
   if (item.calc === "OVERTIME") {
     const hours = dec(money(values.quantity));
     const coefficient = dec(money(item.overtimeCoefficient));
-    const hourlyRate = context.monthlyHours.isZero() ? new D(0) : context.baseSalary.div(context.monthlyHours);
+    const hourlyRate = context.hourlyBaseSalary
+      ? context.hourlyBaseSalary
+      : context.monthlyHours.isZero()
+        ? new D(0)
+        : context.baseSalary.div(context.monthlyHours);
     const unit = hourlyRate.mul(new D(1).plus(coefficient));
     const amount = context.round(unit.mul(hours));
     return {
@@ -284,6 +291,7 @@ export async function ensurePayslipRecurringLines(
       const baseAmount = dec(baseLine?.amount.toString() ?? contract.baseSalary ?? 0);
       const context = {
         baseSalary,
+        hourlyBaseSalary: contract.hourlyBaseSalary ? dec(contract.hourlyBaseSalary) : null,
         baseAmount,
         monthlyHours,
         absenceDivisor: rules.workTime.absenceDivisor,
@@ -429,6 +437,7 @@ export async function removeRecurringLinesFromEmployeePayslips(
     const contract = contractInput(payslip.calcInput);
     const computed = computeElementLine(planItem as PlanItem, removed, {
       baseSalary: dec(contract.baseSalary ?? baseLine?.amount.toString() ?? 0),
+      hourlyBaseSalary: contract.hourlyBaseSalary ? dec(contract.hourlyBaseSalary) : null,
       baseAmount: dec(baseLine?.amount.toString() ?? contract.baseSalary ?? 0),
       monthlyHours: dec(contract.monthlyHours, rules.workTime.monthlyHours),
       absenceDivisor: rules.workTime.absenceDivisor,

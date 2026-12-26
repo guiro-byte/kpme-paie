@@ -1,6 +1,19 @@
 import { D, dec, roundFcfa, type Dec, type DecimalInput } from "./money";
 
 export const DEFAULT_MONTHLY_HOURS = "173.33";
+
+/** Monthly hours for a weekly schedule: 40 h/week → 173,33 h. */
+export function monthlyHoursFromWeekly(weeklyHours: DecimalInput): string {
+  const weekly = dec(weeklyHours);
+  if (!weekly.isFinite() || weekly.lessThanOrEqualTo(0)) return DEFAULT_MONTHLY_HOURS;
+  return weekly.mul(52).div(12).toDecimalPlaces(2).toString();
+}
+
+/** Full-month pay for an hourly rate, rounded to the FCFA. */
+export function monthlySalaryFromHourly(hourlyRate: DecimalInput, monthlyHours: DecimalInput): Dec {
+  return roundFcfa(dec(hourlyRate).mul(dec(monthlyHours)));
+}
+
 export const HOURLY_BASE_FORMULA = "BASE * RATE";
 export const HOURLY_BASE_LABEL = "Salaire base horaire";
 export const HOURLY_BASE_CODE = "1007";
