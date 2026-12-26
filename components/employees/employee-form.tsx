@@ -45,6 +45,8 @@ export interface EmployeeFormValues {
   managerId?: string | null;
   bankName?: string | null;
   ibanLast4?: string | null;
+  hourlyBaseSalary?: string;
+  baseSalary?: string;
 }
 
 type Action = (state: ActionState, formData: FormData) => Promise<ActionState>;
@@ -228,42 +230,67 @@ export function EmployeeForm({
         </CardBody>
       </Card>
 
-      {mode === "create" && canSalary ? (
+      {canSalary && (mode === "create" || mode === "edit") ? (
         <Card>
-          <CardHeader title="Premier contrat" description="Optionnel : vous pourrez le saisir plus tard depuis la fiche." />
+          <CardHeader
+            title={mode === "create" ? "Premier contrat" : "Salaire"}
+            description={
+              mode === "create"
+                ? "Optionnel : vous pourrez le saisir plus tard depuis la fiche."
+                : "Le salaire horaire est utilisé s'il est renseigné. Sinon, le salaire mensuel sert au calcul."
+            }
+          />
           <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Type de contrat" name="contractType">
-              <Select id="contractType" name="contractType" defaultValue="CDI">
-                {Object.entries(CONTRACT_TYPES).map(([k, l]) => (
-                  <option key={k} value={k}>{l}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Début (défaut : embauche)" name="contractStart">
-              <Input id="contractStart" name="contractStart" type="date" />
-            </Field>
-            <Field label="Fin (CDD)" name="contractEnd">
-              <Input id="contractEnd" name="contractEnd" type="date" />
-            </Field>
+            {mode === "create" ? (
+              <>
+                <Field label="Type de contrat" name="contractType">
+                  <Select id="contractType" name="contractType" defaultValue="CDI">
+                    {Object.entries(CONTRACT_TYPES).map(([k, l]) => (
+                      <option key={k} value={k}>{l}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Début (défaut : embauche)" name="contractStart">
+                  <Input id="contractStart" name="contractStart" type="date" />
+                </Field>
+                <Field label="Fin (CDD)" name="contractEnd">
+                  <Input id="contractEnd" name="contractEnd" type="date" />
+                </Field>
+              </>
+            ) : null}
             <Field
               label="Salaire de base horaire (FCFA)"
               name="hourlyBaseSalary"
               hint="S'il est renseigné, le salaire est calculé avec ce taux. S'il est vide, le salaire mensuel est utilisé."
             >
-              <Input id="hourlyBaseSalary" name="hourlyBaseSalary" inputMode="decimal" placeholder="2000" />
+              <Input
+                id="hourlyBaseSalary"
+                name="hourlyBaseSalary"
+                inputMode="decimal"
+                placeholder="2000"
+                defaultValue={v.hourlyBaseSalary ?? ""}
+              />
             </Field>
             <Field
               label="Salaire de base mensuel (FCFA)"
               name="baseSalary"
               hint="Utilisé lorsque le salaire horaire n'est pas renseigné."
             >
-              <Input id="baseSalary" name="baseSalary" inputMode="numeric" placeholder="300000" />
+              <Input
+                id="baseSalary"
+                name="baseSalary"
+                inputMode="numeric"
+                placeholder="300000"
+                defaultValue={v.baseSalary ?? ""}
+              />
             </Field>
-            <Field label="Catégorie / échelon" name="categoryId">
-              <Select id="categoryId" name="categoryId">
-                <Opt items={options.categories} />
-              </Select>
-            </Field>
+            {mode === "create" ? (
+              <Field label="Catégorie / échelon" name="categoryId">
+                <Select id="categoryId" name="categoryId">
+                  <Opt items={options.categories} />
+                </Select>
+              </Field>
+            ) : null}
           </CardBody>
         </Card>
       ) : null}

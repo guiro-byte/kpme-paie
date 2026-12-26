@@ -6,6 +6,7 @@ import { requirePagePermission } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadEmployeeFormOptions } from "@/lib/employees/options";
 import { toIsoDate } from "@/lib/format";
+import { payrollContractPay } from "@/lib/payroll/contract-pay";
 import { updateEmployee } from "../../actions";
 
 /** Auth + DB reads: Instant Navigations would flag every hop under the shell. */
@@ -17,11 +18,28 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const { id } = await params;
   const session = await requirePagePermission("employee:write");
   const [employee, options] = await Promise.all([
-    db.employee.findFirst({ where: { id, organizationId: session.organizationId } }),
+    db.employee.findFirst({
+      where: { id, organizationId: session.organizationId },
+      include: {
+        contracts: {
+          orderBy: { startDate: "desc" },
+          take: 1,
+          include: {
+            amendments: {
+              where: { effectiveDate: { lte: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`) } },
+              orderBy: { effectiveDate: "desc" },
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
     loadEmployeeFormOptions(session.organizationId),
   ]);
   if (!employee) notFound();
   const employeesBase = pathsFor(session.role).employees;
+  const contract = employee.contracts[0];
+  const pay = contract ? payrollContractPay(contract, contract.amendments[0]) : null;
 
   return (
     <>
@@ -44,6 +62,8 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           exitDate: employee.exitDate ? toIsoDate(employee.exitDate) : undefined,
           leaveStartDate: employee.leaveStartDate ? toIsoDate(employee.leaveStartDate) : undefined,
           leaveReturnDate: employee.leaveReturnDate ? toIsoDate(employee.leaveReturnDate) : undefined,
+          hourlyBaseSalary: pay?.hourlyBaseSalary ?? "",
+          baseSalary: pay?.baseSalary ?? "",
         }}
       />
     </>

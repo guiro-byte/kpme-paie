@@ -1,4 +1,5 @@
 import {
+  D,
   DEFAULT_MONTHLY_HOURS,
   monthlyHoursFromWeekly,
   monthlySalaryFromHourly,
@@ -60,7 +61,10 @@ export function payrollContractPay(
   hourlyBaseSalary: string | null;
   monthlyHours: string | null;
 } {
-  if (!amendment && contract.hourlyBaseSalary != null) {
+  const amendmentReplacesHourly = Boolean(
+    amendment && !new D(amendment.baseSalary.toString()).equals(new D(contract.baseSalary.toString())),
+  );
+  if (!amendmentReplacesHourly && contract.hourlyBaseSalary != null) {
     return {
       baseSalary: contract.baseSalary.toString(),
       hourlyBaseSalary: contract.hourlyBaseSalary.toString(),

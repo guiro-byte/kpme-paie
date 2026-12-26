@@ -321,10 +321,39 @@ export async function updateEmployee(
     await assertOwned(session.organizationId, input);
     if (input.managerId === employeeId) throw new UserError("Un salarié ne peut pas être son propre manager.");
 
+    const raw = formObject(formData);
     const before = await db.employee.findFirst({
       where: { id: employeeId, organizationId: session.organizationId },
+      include: {
+        contracts: {
+          orderBy: { startDate: "desc" },
+          take: 1,
+          include: {
+            amendments: {
+              where: {
+                effectiveDate: { lte: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`) },
+              },
+              orderBy: { effectiveDate: "desc" },
+              take: 1,
+            },
+          },
+        },
+      },
     });
     if (!before) throw new UserError("Salarié introuvable.");
+
+    const salaryTouched = Boolean(raw.baseSalary || raw.hourlyBaseSalary);
+    let pay: ReturnType<typeof resolveSavedContractPay> | null = null;
+    if (salaryTouched) {
+      await requirePermission("employee:salary");
+      const current = before.contracts[0];
+      pay = resolveSavedContractPay({
+        baseSalary: raw.baseSalary,
+        hourlyBaseSalary: raw.hourlyBaseSalary,
+        weeklyHours: current?.weeklyHours.toString() ?? raw.weeklyHours ?? "40",
+        monthlyHours: current?.monthlyHours?.toString() ?? null,
+      });
+    }
 
     try {
       await db.$transaction(async (tx) => {
@@ -332,6 +361,40 @@ export async function updateEmployee(
           where: { id: employeeId },
           data: { ...employeeData(input), ...ibanFields(input.iban) },
         });
+        if (pay) {
+          const current = before.contracts[0];
+          if (current) {
+            await tx.contract.update({
+              where: { id: current.id },
+              data: {
+                baseSalary: pay.baseSalary,
+                hourlyBaseSalary: pay.hourlyBaseSalary,
+                monthlyHours: pay.hourlyBaseSalary ? pay.monthlyHours : current.monthlyHours,
+              },
+            });
+            const amendment = current.amendments[0];
+            if (amendment) {
+              await tx.contractAmendment.update({
+                where: { id: amendment.id },
+                data: { baseSalary: pay.baseSalary },
+              });
+            }
+          } else {
+            await tx.contract.create({
+              data: {
+                organizationId: session.organizationId,
+                employeeId,
+                type: "CDI",
+                startDate: fromIsoDate(input.hireDate),
+                baseSalary: pay.baseSalary,
+                hourlyBaseSalary: pay.hourlyBaseSalary,
+                monthlyHours: pay.monthlyHours,
+                weeklyHours: 40,
+                positionId: input.positionId ?? null,
+              },
+            });
+          }
+        }
         await audit(
           session,
           {
@@ -339,8 +402,14 @@ export async function updateEmployee(
             entity: "Employee",
             entityId: employeeId,
             summary: `Modification du salarié ${input.lastName} ${input.firstName} (${input.matricule}).`,
-            before: { ...before, ibanEncrypted: undefined },
-            after: { ...employeeData(input), ibanChanged: Boolean(input.iban) },
+            before: { ...before, ibanEncrypted: undefined, contracts: undefined },
+            after: {
+              ...employeeData(input),
+              ibanChanged: Boolean(input.iban),
+              ...(pay
+                ? { baseSalary: pay.baseSalary, hourlyBaseSalary: pay.hourlyBaseSalary }
+                : {}),
+            },
           },
           tx,
         );
@@ -352,6 +421,7 @@ export async function updateEmployee(
   });
   if (result?.ok && role) {
     for (const p of employeeCachePaths(employeeId)) revalidatePath(p);
+    for (const p of payrollCachePaths()) revalidatePath(p);
     redirect(`${pathsFor(role).employees}/${employeeId}`);
   }
   return result;
