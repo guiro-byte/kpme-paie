@@ -48,7 +48,39 @@ export function resolveSavedContractPay(input: {
   };
 }
 
-/** Pay inputs for one calculation. A monthly amendment replaces the hourly rate. */
+/**
+ * A stored salary below this amount is an hourly rate.
+ * Older contracts kept that rate in the monthly field, before the hourly field existed.
+ * Monthly wages in this payroll start well above it.
+ */
+export const HOURLY_RATE_CEILING = 10_000;
+
+function hourlyScale(value: string): boolean {
+  const amount = new D(value);
+  return amount.greaterThan(0) && amount.lessThan(HOURLY_RATE_CEILING);
+}
+
+function hoursOf(monthlyHours: { toString(): string } | null | undefined): string {
+  return monthlyHours?.toString() ?? DEFAULT_MONTHLY_HOURS;
+}
+
+function hourlyPay(rate: string, monthlyHours: string): {
+  baseSalary: string;
+  hourlyBaseSalary: string;
+  monthlyHours: string;
+} {
+  return {
+    hourlyBaseSalary: rate,
+    baseSalary: monthlySalaryFromHourly(rate, monthlyHours).toString(),
+    monthlyHours,
+  };
+}
+
+/**
+ * Pay inputs for one calculation.
+ * The hourly field wins when it is filled. A salary stored only as an hourly
+ * rate is used the same way. A monthly amendment replaces the hourly rate.
+ */
 export function payrollContractPay(
   contract: {
     baseSalary: { toString(): string };
@@ -61,18 +93,34 @@ export function payrollContractPay(
   hourlyBaseSalary: string | null;
   monthlyHours: string | null;
 } {
-  const amendmentReplacesHourly = Boolean(
-    amendment && !new D(amendment.baseSalary.toString()).equals(new D(contract.baseSalary.toString())),
+  const hours = hoursOf(contract.monthlyHours);
+  const contractAmount = contract.baseSalary.toString();
+  const amendmentAmount = amendment?.baseSalary.toString() ?? null;
+  const amendmentDiffers = Boolean(
+    amendmentAmount && !new D(amendmentAmount).equals(new D(contractAmount)),
   );
-  if (!amendmentReplacesHourly && contract.hourlyBaseSalary != null) {
+
+  if (amendmentDiffers && amendmentAmount) {
+    if (hourlyScale(amendmentAmount)) return hourlyPay(amendmentAmount, hours);
     return {
-      baseSalary: contract.baseSalary.toString(),
-      hourlyBaseSalary: contract.hourlyBaseSalary.toString(),
-      monthlyHours: contract.monthlyHours?.toString() ?? DEFAULT_MONTHLY_HOURS,
+      baseSalary: amendmentAmount,
+      hourlyBaseSalary: null,
+      monthlyHours: contract.monthlyHours?.toString() ?? null,
     };
   }
+
+  if (contract.hourlyBaseSalary != null) {
+    return {
+      baseSalary: contractAmount,
+      hourlyBaseSalary: contract.hourlyBaseSalary.toString(),
+      monthlyHours: hours,
+    };
+  }
+
+  if (hourlyScale(contractAmount)) return hourlyPay(contractAmount, hours);
+
   return {
-    baseSalary: (amendment?.baseSalary ?? contract.baseSalary).toString(),
+    baseSalary: contractAmount,
     hourlyBaseSalary: null,
     monthlyHours: contract.monthlyHours?.toString() ?? null,
   };

@@ -308,7 +308,7 @@ export async function calculatePeriod(
           rate: line.rate?.toString() ?? null,
           amount: line.amount.toString(),
           formula:
-            pay.hourlyBaseSalary && line.section === "EARNING" && isBaseSalaryPayslipLine(line)
+            line.section === "EARNING" && isBaseSalaryPayslipLine(line) && !line.note?.includes("Prorata")
               ? "BASE * RATE"
               : (null as string | null),
           note: line.note ?? null,
@@ -672,7 +672,7 @@ export async function calculateEmployeePayslip(
       rate: line.rate?.toString() ?? null,
       amount: line.amount.toString(),
       formula:
-        pay.hourlyBaseSalary && line.section === "EARNING" && isBaseSalaryPayslipLine(line)
+        line.section === "EARNING" && isBaseSalaryPayslipLine(line) && !line.note?.includes("Prorata")
           ? "BASE * RATE"
           : (null as string | null),
       note: line.note ?? null,

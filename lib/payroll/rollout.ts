@@ -27,6 +27,7 @@ import {
   removeHourlyBaseSalaryForOrganization,
 } from "@/lib/payroll/hourly-base";
 import { ensurePayslipRecurringLines } from "@/lib/payroll/recurring-lines";
+import { ensureSalaryBulletinsAligned } from "@/lib/payroll/realign-salary-bulletins";
 
 const rolloutGlobal = globalThis as unknown as {
   payrollRolledOut?: Set<string>;
@@ -144,6 +145,7 @@ export async function ensurePayrollRolloutForAllOrganizations(): Promise<void> {
   // Already-rolled-out companies still drop 1007, keep Gratification off bulletins de congés,
   // and keep bulletins de gratification without the lines that do not belong on them.
   await removeHourlyBaseSalaryForAllOrganizations();
+  await ensureSalaryBulletinsAligned();
   await removeCongesGratificationForAllOrganizations();
   await ensureCongesBulletinsForAllOrganizations();
   await ensureGratificationBulletinsForAllOrganizations();

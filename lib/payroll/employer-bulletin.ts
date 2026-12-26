@@ -1,8 +1,4 @@
-import {
-  DEFAULT_MONTHLY_HOURS,
-  HOURLY_BASE_FORMULA,
-  hourlyBaseParts,
-} from "@nova/payroll-engine";
+import { HOURLY_BASE_FORMULA } from "@nova/payroll-engine";
 import { isBaseSalaryPayslipLine, isHourlyBaseSalaryLine } from "@/lib/labels";
 
 type EmployerLine = {
@@ -16,14 +12,6 @@ type EmployerLine = {
   note: string | null;
   sortOrder: number;
 };
-
-function monthlyHoursOf(value: string | null | undefined): string {
-  const raw = value?.trim();
-  if (!raw) return DEFAULT_MONTHLY_HOURS;
-  const hours = Number(raw);
-  if (!Number.isFinite(hours) || hours <= 0) return DEFAULT_MONTHLY_HOURS;
-  return raw;
-}
 
 /** Old Employer lines stored hours in Base and the hourly rate in Taux. */
 export function employerSalaryColumnsSwapped(line: {
@@ -42,11 +30,12 @@ export function employerSalaryColumnsSwapped(line: {
 
 /**
  * Bulletin Employer pays the company salary rubrique.
- * Base = hourly rate, Taux = hours worked, amount = Base × Taux.
+ * The calculated Base and Taux are kept: hourly salary with Taux 173,33,
+ * or monthly salary with Taux 1.
  */
 export function employerBulletinLines<T extends EmployerLine>(
   lines: T[],
-  monthlyHours: string | null | undefined,
+  _monthlyHours: string | null | undefined,
   salaryItem: { code: string; label: string },
 ): T[] {
   const hourly = lines.find((line) => line.section === "EARNING" && isHourlyBaseSalaryLine(line));
@@ -58,21 +47,16 @@ export function employerBulletinLines<T extends EmployerLine>(
   const source = salary ?? hourly;
   if (!source) return rest;
 
-  const engineHours = hourly?.base?.trim() || salary?.rate?.trim() || monthlyHours;
-  const hours = monthlyHoursOf(engineHours);
-  const paidAmount = hourly?.amount ?? salary?.amount ?? source.amount;
-  const parts = hourlyBaseParts(paidAmount, hours);
-  const hourlyRate = salary?.base?.trim() || hourly?.rate?.trim() || parts.rate.toString();
-  const amount = hourly?.amount?.trim() || salary?.amount?.trim() || parts.amount.toString();
+  const paidAmount = salary?.amount?.trim() || hourly?.amount?.trim() || source.amount;
   const paid = {
     ...source,
     code: salaryItem.code,
     label: salaryItem.label,
-    base: hourlyRate,
-    rate: hours,
-    amount,
-    formula: HOURLY_BASE_FORMULA,
-    note: `${hours} h × ${Number(hourlyRate).toFixed(2)}`,
+    base: salary?.base?.trim() || hourly?.base?.trim() || source.base,
+    rate: salary?.rate?.trim() || hourly?.rate?.trim() || source.rate,
+    amount: paidAmount,
+    formula: source.formula?.trim() || HOURLY_BASE_FORMULA,
+    note: source.note,
     sortOrder: salary?.sortOrder ?? hourly?.sortOrder ?? 1,
   };
   return [paid, ...rest];

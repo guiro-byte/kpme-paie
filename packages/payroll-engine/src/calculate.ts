@@ -1,6 +1,6 @@
 import { resolvePayslipSystemCodes } from "./line-codes";
 
-import { D, dec, max, min, roundFcfa, type Dec } from "./money";
+import { D, dec, max, min, roundFcfa, type Dec, type DecimalInput, type RoundingMode } from "./money";
 import {
   PayrollError,
   type IsoDate,
@@ -70,6 +70,60 @@ const SECTION_ORDER: Record<LineSection, number> = {
 
 const pct = (fraction: Dec): Dec => fraction.mul(100);
 
+export type SalaryBulletinColumns = {
+  base: Dec;
+  rate: Dec;
+  amount: Dec;
+  note: string | null;
+};
+
+/**
+ * Salary line columns.
+ * Hourly pay: Base = hourly rate, Taux = monthly hours.
+ * Monthly pay: Base = monthly salary, Taux = 1.
+ * A partial month keeps that Base and Taux and prorates the amount.
+ */
+export function salaryBulletinColumns(input: {
+  baseSalary: DecimalInput;
+  hourlyBaseSalary?: DecimalInput | null;
+  monthlyHours?: DecimalInput | null;
+  legalMonthlyHours: DecimalInput;
+  year: number;
+  month: number;
+  startDate: IsoDate;
+  endDate: IsoDate | null;
+  rounding?: RoundingMode;
+}): SalaryBulletinColumns {
+  const round = (value: Dec) => roundFcfa(value, input.rounding ?? "HALF_UP");
+  const dim = daysInMonth(input.year, input.month);
+  const periodStart = `${input.year}-${pad(input.month)}-01`;
+  const periodEnd = `${input.year}-${pad(input.month)}-${pad(dim)}`;
+  const effStart = input.startDate > periodStart ? input.startDate : periodStart;
+  const contractEnd = input.endDate ?? periodEnd;
+  const effEnd = contractEnd < periodEnd ? contractEnd : periodEnd;
+  if (effStart > effEnd) {
+    throw new PayrollError(
+      "NO_CONTRACT_IN_PERIOD",
+      `Aucun contrat actif sur la période ${periodStart} – ${periodEnd}.`,
+    );
+  }
+  const presentDays = diffDays(effStart, effEnd) + 1;
+  const monthlyHours = dec(input.monthlyHours, input.legalMonthlyHours);
+  const hourlyInput = input.hourlyBaseSalary;
+  const useHourly = hourlyInput !== null && hourlyInput !== undefined && hourlyInput !== "";
+  const hourlyRate = useHourly ? dec(hourlyInput) : new D(0);
+  const salaryBase = useHourly ? hourlyRate : dec(input.baseSalary);
+  const salaryRate = useHourly ? monthlyHours : new D(1);
+  const fullAmount = round(salaryBase.mul(salaryRate));
+  const amount = presentDays < dim ? round(fullAmount.mul(new D(presentDays).div(dim))) : fullAmount;
+  return {
+    base: salaryBase,
+    rate: salaryRate,
+    amount,
+    note: presentDays < dim ? `Prorata ${presentDays}/${dim} jours` : null,
+  };
+}
+
 /**
  * Pure payroll computation for one employee and one period.
  *
@@ -122,23 +176,29 @@ export function calculate(context: PayrollContext, rules: PayrollRules): Payroll
   const earnings: EarningEntry[] = [];
   const deductionLines: PayslipLine[] = [];
 
-  const paidHours = monthlyHours.mul(prorataRatio);
-  const baseAmount = useHourly ? round(hourlyRate.mul(paidHours)) : round(baseSalary.mul(prorataRatio));
+  // Hourly pay uses the hourly salary as Base and the monthly hours as Taux.
+  // Monthly pay uses the monthly salary as Base and 1 as Taux.
+  const salary = salaryBulletinColumns({
+    baseSalary: context.contract.baseSalary,
+    hourlyBaseSalary: context.contract.hourlyBaseSalary,
+    monthlyHours: context.contract.monthlyHours,
+    legalMonthlyHours: rules.workTime.monthlyHours,
+    year,
+    month,
+    startDate: context.contract.startDate,
+    endDate: context.contract.endDate ?? null,
+    rounding: rules.rounding,
+  });
+  const baseAmount = salary.amount;
   earnings.push({
     line: {
       code: lineCodes.BASE_SALARY,
       label: "Salaire de base",
       section: "EARNING",
-      base: useHourly ? hourlyRate : baseSalary,
-      rate: useHourly ? paidHours.toDecimalPlaces(4) : isPartial ? pct(prorataRatio).toDecimalPlaces(4) : null,
+      base: salary.base,
+      rate: salary.rate,
       amount: baseAmount,
-      note: useHourly
-        ? `${paidHours.toDecimalPlaces(2).toString()} h × ${hourlyRate.toString()}${
-            isPartial ? ` (prorata ${presentDays}/${dim} jours)` : ""
-          }`
-        : isPartial
-          ? `Prorata ${presentDays}/${dim} jours`
-          : undefined,
+      note: salary.note ?? undefined,
       sortOrder: 1,
     },
     taxablePart: baseAmount,

@@ -1,4 +1,5 @@
-export { calculate, fullYearsBetween } from "./calculate";
+export { calculate, fullYearsBetween, salaryBulletinColumns } from "./calculate";
+export type { SalaryBulletinColumns } from "./calculate";
 export {
   DEFAULT_MONTHLY_HOURS,
   monthlyHoursFromWeekly,

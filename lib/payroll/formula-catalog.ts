@@ -246,6 +246,8 @@ export function applyFormulasToLines<T extends LineForFormula>(
     working = working.map((line) => {
       const formula = line.formula?.trim();
       if (!formula) return line;
+      // A prorated salary keeps its calculated amount: Base × Taux is the full-month figure.
+      if (line.note?.includes("Prorata")) return line;
       // Keep the stored amount when Base or Taux required by the formula is still empty.
       if (!formulaInputsReady(formula, line.base, line.rate, line.quantity)) return { ...line, formula };
       const base = parseDecimalInput(line.base) ?? 0;

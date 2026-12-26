@@ -235,6 +235,7 @@ describe("calculate – proration", () => {
       rules,
     );
     expect(amount(result, "1000")).toBe("160000"); // 16 / 31 days
+    expect(result.lines.find((row) => row.code === "1000")?.rate?.toString()).toBe("1");
     expect(result.warnings.map((w) => w.code)).toContain("PARTIAL_PERIOD");
   });
 
@@ -269,9 +270,32 @@ describe("calculate – proration", () => {
     expect(line?.rate?.toString()).toBe("173.33");
   });
 
-  it("keeps the monthly base salary when no hourly rate is set", () => {
+  it("prorates an hourly salary and keeps the hourly base and the monthly hours", () => {
+    const result = calculate(
+      context({
+        contract: {
+          baseSalary: 1,
+          hourlyBaseSalary: 2000,
+          monthlyHours: "173.33",
+          startDate: "2026-12-16",
+          endDate: null,
+        },
+      }),
+      rules,
+    );
+    const line = result.lines.find((row) => row.code === "1000");
+    expect(line?.base?.toString()).toBe("2000");
+    expect(line?.rate?.toString()).toBe("173.33");
+    expect(line?.amount.toString()).toBe("178921"); // 346660 × 16/31
+    expect(line?.note).toBe("Prorata 16/31 jours");
+  });
+
+  it("keeps the monthly base salary with a taux of 1 when no hourly rate is set", () => {
     const result = calculate(context({ baseSalary: 300_000 }), rules);
     expect(amount(result, "1000")).toBe("300000");
+    const line = result.lines.find((row) => row.code === "1000");
+    expect(line?.base?.toString()).toBe("300000");
+    expect(line?.rate?.toString()).toBe("1");
   });
 
   it("fails when there is no contract in the period", () => {

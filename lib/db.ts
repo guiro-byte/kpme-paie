@@ -145,14 +145,24 @@ function getClient(): PrismaClient {
   return client;
 }
 
-function dbErrorMessage(error: unknown): string {
-  if (!error || typeof error !== "object") return "";
-  const e = error as { message?: string; cause?: unknown };
-  const cause =
-    e.cause && typeof e.cause === "object" && "message" in e.cause
-      ? String((e.cause as { message?: string }).message ?? "")
-      : "";
-  return `${e.message ?? ""} ${cause}`;
+function dbErrorMessage(error: unknown, depth = 0): string {
+  if (!error || depth > 4) return "";
+  if (typeof error === "string") return error;
+  if (typeof error !== "object") return "";
+  const e = error as {
+    message?: string;
+    code?: string;
+    cause?: unknown;
+    meta?: { driverAdapterError?: unknown };
+    driverAdapterError?: unknown;
+  };
+  return [
+    e.message ?? "",
+    e.code ?? "",
+    dbErrorMessage(e.cause, depth + 1),
+    dbErrorMessage(e.driverAdapterError, depth + 1),
+    dbErrorMessage(e.meta?.driverAdapterError, depth + 1),
+  ].join(" ");
 }
 
 /** Neon idle disconnects and scale-to-zero often surface as these errors. */
@@ -160,7 +170,7 @@ export function isDbConnectionError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const e = error as { code?: string; message?: string; cause?: unknown };
   if (e.code === "P1017" || e.code === "P1001" || e.code === "P2024" || e.code === "P2028") return true;
-  return /ConnectionClosed|Server has closed the connection|Connection terminated|connection timeout|timeout exceeded when trying to connect|Unable to start a transaction|Cannot use a pool after calling end|ECONNRESET|ETIMEDOUT|Can't reach database/i.test(
+  return /ConnectionClosed|Server has closed the connection|Connection terminated|connection timeout|timeout exceeded when trying to connect|Authentication timed out|08P01|Unable to start a transaction|Cannot use a pool after calling end|ECONNRESET|ETIMEDOUT|Can't reach database/i.test(
     dbErrorMessage(error),
   );
 }
